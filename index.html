@@ -62,7 +62,7 @@ textarea{width:100%;font:inherit;font-size:1.2rem;color:var(--ink);background:va
 .paper{display:flex;flex-wrap:wrap;gap:8px;direction:ltr;margin:10px 0}
 .paper .bc{border:1.5px solid var(--line);border-radius:8px;padding:6px;min-width:40px}
 .paper .bc.ok{background:var(--okbg);border-color:var(--ok)}.paper .bc.no{background:var(--nobg);border-color:var(--no)}
-.slate{max-height:136px;overflow-y:auto}
+.slate{max-height:180px;overflow:auto;display:grid;grid-template-columns:repeat(27,max-content);align-content:start}.slate button{display:flex;justify-content:center;align-items:center}
 .word-big{font-size:1.8rem;line-height:2;font-family:"Noto Naskh Arabic","Geeza Pro",serif}
 
 .cell{--dz:inherit;grid-template-columns:repeat(2,calc(var(--d)*var(--dz,1)));gap:calc(var(--d)*var(--dz,1)*.45)}
@@ -1073,7 +1073,7 @@ function render(){
   nav.querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",b.dataset.tab===TAB_OF[S.v]?"page":"false"));
   if(fa)app.querySelector(`[data-a="${fa}"]${fi!==undefined?`[data-i="${CSS.escape(fi)}"]`:""}`)?.focus({preventScroll:true});
   const sl=app.querySelector(".slate"),cu=sl?.querySelector("[aria-current=true]");
-  if(cu)sl.scrollTop=cu.offsetTop-sl.offsetTop-40;
+  if(cu){sl.scrollTop=cu.offsetTop-sl.offsetTop-40;const a=cu.getBoundingClientRect(),b=sl.getBoundingClientRect();sl.scrollLeft+=a.left+a.width/2-b.left-b.width/2}
 }
 let timer;
 function runSearch(q){

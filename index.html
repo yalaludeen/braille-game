@@ -168,6 +168,11 @@ nav button[aria-current=page]{background:var(--soft)}
 .slate button[aria-current=true]{border-width:3px;padding:4.5px;background:var(--soft)}
 .paper .bc{border-color:transparent}
 .word{flex-wrap:wrap;max-width:100%}
+/* ---- สเลทในแปลงประโยค (แสดงผลอย่างเดียว) ---- */
+.slate.cslate{display:block;max-height:none;overflow-x:auto}
+.crow{display:grid;grid-template-columns:repeat(27,max-content);gap:6px;width:max-content;margin-bottom:6px}
+.crow:last-child{margin-bottom:0}
+.crow>span{display:flex;justify-content:center;align-items:center;min-width:36px;min-height:50px;padding:6px;border:1.5px solid var(--red);border-radius:6px}
 </style>
 </head>
 <body>
@@ -176,7 +181,7 @@ nav button[aria-current=page]{background:var(--soft)}
 <nav id="nav" aria-label="เมนูหลัก"><button data-tab="home"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></span>หน้าหลัก</button><button data-tab="learn"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zv14"/></svg></span>บทเรียน</button><button data-tab="practice"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3"/></svg></span>ฝึก</button><button data-tab="dict"><span aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg></span>พจนานุกรม</button><button data-tab="board"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 01-8 0zM8 6H4c0 3 2 4 4 4M16 6h4c0 3-2 4-4 4M12 13v7M8 20h8"/></svg></span>อันดับ</button><button data-tab="profile"><span aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-8 15-8 16 0"/></svg></span>โปรไฟล์</button></nav>
 <script>
 "use strict";
-const VERSION="3.6";
+const VERSION="3.7";
 // ใส่ URL ของ Firebase Realtime Database ที่นี่ เช่น "https://xxxx-default-rtdb.firebaseio.com"
 const CLOUD_URL="https://braille-game-default-rtdb.asia-southeast1.firebasedatabase.app";
 // Web API Key จาก Firebase Console (Project settings) เว้นว่าง = ยังไม่ใช้การยืนยันตัวตน
@@ -214,6 +219,7 @@ const rank=x=>x.g==="en"?x.s.charCodeAt(0):x.g==="num"?+x.s[0]:ORDER[x.g].indexO
 ITEMS.sort((a,b)=>GROUPS.indexOf(a.g)-GROUPS.indexOf(b.g)||rank(a)-rank(b));
 // บันทึกการอัปเดต: เพิ่มรายการใหม่ไว้บนสุด
 const LOG=[
+ ["3.7","29 ธ.ค. 2569",["เพิ่มมุมมองสเลทแถวละ 27 ช่องในแปลงประโยค"]],
  ["3.6","27 ธ.ค. 2569",["เพิ่มกรอบรอบเซลล์เบรลล์ทุกเซลล์"]],
  ["3.5","26 ธ.ค. 2569",["เพิ่มเลขอายะฮ์ท้ายอายะฮ์ พร้อมวิธีเขียนเป็นเบรลล์"]],
  ["3.4","26 ธ.ค. 2569",["เพิ่มเสียงกอรี อัสสุดัยส์ และอัลหุศอรีย์"]],
@@ -455,13 +461,34 @@ function convert(word,arabic,bad){
 }
 const mirror=d=>[...d].map(n=>"456123"[n-1]).sort().join("");
 const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+// จัดช่องลงแถวละ 27: ไม่ตัดคำข้ามแถว (ยกเว้นคำที่ยาวเกินที่ว่างของแถว) อาหรับเว้น 2 ช่องต้นบรรทัด
+const COLS=27;
+function slateRows(text,arabic,bad){
+  const rows=[];
+  for(const line of text.replace(/\s+$/,"").split("\n")){
+    let row=Array(indentOf(line)).fill(""),has=false;
+    rows.push(row);
+    const next=()=>{rows.push(row=[]);has=false};
+    for(const w of splitWords(line)){
+      const c=conv(w,arabic,bad).map(x=>x.d);
+      if(has){if(row.length+1+c.length<=COLS)row.push("");else next()}
+      for(const d of c){if(row.length===COLS)next();row.push(d);has=true}
+    }
+  }
+  return rows.map(r=>[...r,...Array(COLS-r.length).fill("")]);
+}
+function slateView(rows){
+  const cell=d=>`<span>${d===null?"<b>?</b>":blank(d&&S.punch?mirror(d):d)}</span>`;
+  return `<div class="slate cslate" style="direction:${S.punch?"rtl":"ltr"}">${rows.map(r=>`<div class="crow">${r.map(cell).join("")}</div>`).join("")}</div>`;
+}
 function output(){
   const text=S.text||"",bad=new Set(),arabic=/[\u0621-\u064A]/.test(text);
   if(!text.trim())return '<p class="sub">พิมพ์ข้อความด้านบน จุดจะขึ้นตรงนี้</p>';
   const space=`<span class="bc">${blank("")}<bdi>&nbsp;</bdi><small>เว้น</small></span>`;
   const cell=x=>`<span class="bc">${x.d?cells(S.punch?mirror(x.d):x.d):"<b>?</b>"}<bdi>${esc(x.l)}</bdi><small>${x.d?[...x.d].join("-"):""}</small></span>`;
+  const slate=DB.set.convView==="slate";
   // ช่องเว้นอยู่ท้ายคำ บรรทัดต่อจึงเริ่มที่เซลล์ที่ 1
-  const html=text.split("\n").map(line=>{const ws=splitWords(line);return `<div class="line" dir="${S.punch?"rtl":"ltr"}">`+ws.map((w,k)=>`<span class="word">${k?"":space.repeat(indentOf(line))}${conv(w,arabic,bad).map(cell).join("")}${k<ws.length-1?space:""}</span>`).join("")+`</div>`}).join("");
+  const html=slate?slateView(slateRows(text,arabic,bad)):text.split("\n").map(line=>{const ws=splitWords(line);return `<div class="line" dir="${S.punch?"rtl":"ltr"}">`+ws.map((w,k)=>`<span class="word">${k?"":space.repeat(indentOf(line))}${conv(w,arabic,bad).map(cell).join("")}${k<ws.length-1?space:""}</span>`).join("")+`</div>`}).join("");
   return `${arabic?hearBtn("hearText"):""}<p class="sub">${S.punch?"แบบเจาะ: เริ่มจากขวาไปซ้าย จุด 1 2 3 อยู่คอลัมน์ขวา เจาะแล้วพลิกกระดาษเพื่ออ่าน":"แบบอ่าน: เริ่มจากซ้ายไปขวา จุด 1 2 3 อยู่คอลัมน์ซ้าย"}</p>${bad.size?`<p class="sub" style="color:var(--no)">ยังแปลงไม่ได้ (แสดงเป็น ?): ${esc([...bad].join(" "))}</p>`:""}${html}`;
 }
 const THMAP=Object.fromEntries([...TH_C,...TH_V,...TH_T].map(([s,d])=>[s.replace("◌",""),d]));
@@ -592,7 +619,7 @@ const LV_NAME={1:"ระดับเริ่มต้น",2:"ระดับก
 
 // ---- ที่เก็บข้อมูลในเครื่อง ----
 const STORE="braille-app-v2";
-const DEF={name:"",set:{qari:"ar.hudhaify",page:"home",theme:"auto",color:"red",font:100,dz:1,style:"ring",level:1,goal:20,choices:4,speed:1300,tts:true,voice:"",rate:0.9,sfx:true,guide:false,hc:false,haptic:true,remind:true,date:"th",pin:"",ui:"th",share:false,hadj:0},uid:"",
+const DEF={name:"",set:{qari:"ar.hudhaify",page:"home",theme:"auto",color:"red",font:100,dz:1,style:"ring",level:1,goal:20,choices:4,speed:1300,tts:true,voice:"",rate:0.9,sfx:true,guide:false,hc:false,haptic:true,remind:true,date:"th",pin:"",ui:"th",share:false,hadj:0,convView:"list"},uid:"",
  days:{},miss:{},learned:{},lessons:{},recent:[],fav:[],hist:[],quiz:[]};
 let DB,storageOK=true;
 // ตรวจชนิดข้อมูลทุกครั้งที่โหลดหรือกู้คืน ค่าที่ผิดรูปจะถูกแทนด้วยค่าเริ่มต้น
@@ -605,6 +632,7 @@ function loadDB(o){
   const d={...structuredClone(DEF),...o,set:{...DEF.set}};
   for(const k in DEF.set){const v=obj(o.set)[k];if(typeof v===typeof DEF.set[k])d.set[k]=v}
   if(!["home","learn","practice","dict"].includes(d.set.page))d.set.page=DEF.set.page;
+  if(!["list","slate"].includes(d.set.convView))d.set.convView=DEF.set.convView;
   d.name=str(o.name);d.uid=str(o.uid);
   for(const k of ["miss","learned","lessons"])d[k]=obj(o[k]);
   for(const k of ["recent","fav","hist"])d[k]=arr(o[k]).filter(x=>typeof x==="string");
@@ -1059,7 +1087,8 @@ const vLock=()=>`<h1>ใส่ PIN</h1><input id="pinIn" type="password" inputmo
 function vConv(){
   return bar("แปลงประโยค")+picker()+`${S.textRef?`<p class="sub"><span>อัลกุรอาน</span> ${S.textRef}</p>`:""}<textarea id="txt" rows="3" dir="auto" aria-label="ข้อความที่จะแปลง" placeholder="พิมพ์ภาษาไทย อาหรับ อังกฤษ หรือตัวเลข">${esc(S.text||"")}</textarea>
   <p class="sub">เลขอายะฮ์: เว้น 1 ช่อง → เครื่องหมายตัวเลข (จุด 3-4-5-6) → ตัวเลข (ถ้าพิมพ์เอง ให้ใส่เลขต่อท้ายอายะฮ์)</p>
-  ${chips("punch",[[0,"แบบอ่าน"],[1,"แบบเจาะ"]],S.punch?1:0)}<div id="out">${output()}</div>`;
+  ${chips("punch",[[0,"แบบอ่าน"],[1,"แบบเจาะ"]],S.punch?1:0)}
+  <div class="lab">มุมมอง</div>${chips("cview",[["list","รายตัวอักษร"],["slate","สเลท 27 ช่อง"]],DB.set.convView)}<div id="out">${output()}</div>`;
 }
 // ---- คู่มือการใช้งาน ----
 const MANUAL=[
@@ -1069,7 +1098,7 @@ const MANUAL=[
 ["ฝึกตัวอักษร",["เมนูฝึก › เลือกภาษา › “อ่าน · เขียน · ฟัง · จับคู่”","เลือกหมวด ระดับตามจำนวนจุด และลำดับ (เรียงครบทุกข้อ หรือสุ่มรอบละ 10)","👀 อ่านจุด: ดูจุด แล้วแตะตัวอักษรที่ตรงกัน","✍️ เขียนจุด: กดจุดให้ครบ ถ้าใช้หลายช่องแตะ “ช่องต่อไป” แล้วจึง “ตรวจคำตอบ” ส่วนตัวเลขกดเฉพาะช่องตัวเลข","แป้นพิมพ์: กด 1–6 หรือ F D S (จุด 1 2 3) และ J K L (จุด 4 5 6)","👂 ฟังเสียง: ฟังชื่อแล้วเลือกจุด","🃏 จับคู่: เปิดการ์ดทีละ 2 ใบ หาตัวอักษรกับจุดที่คู่กัน","📖 ทบทวน: ดูตารางของหมวดที่เลือก","จบรอบแล้วเลือก “ฝึกข้อที่พลาด” หรือ “เล่นอีกรอบ” ได้"]],
 ["คำ ประโยค และแบบทดสอบ",["อ่านคำศัพท์ / อ่านประโยค: ดูจุดแล้วเลือกคำตอบ","ฟังคำ: ฟังแล้วเลือกจุด","แบบทดสอบ: เลือกภาษาและระดับ (เริ่มต้น = อ่านตัวช่องเดียวไม่เกิน 3 จุด, กลาง = อ่านทุกตัว, สูง = เขียนจุด) รอบละไม่เกิน 10 ข้อ","คะแนนแบบทดสอบดูได้ในหน้าแบบทดสอบและผลการเรียน"]],
 ["🖊️ จำลองการเจาะ",["หน้าเลือกซูเราะฮ์: เลือกกอรี แล้วแตะ “ฟังอายะฮ์ที่เลือก” ได้ (ใช้ได้ในแปลงประโยคด้วย)","เลือกอายะฮ์ได้ 3 วิธี: สุ่ม (เลือกจำนวนและความยาวได้), เลือกซูเราะฮ์และช่วงอายะฮ์ (ครั้งละไม่เกิน 20) หรือพิมพ์เอง บรรทัดละ 1 อายะฮ์","เปิด “ตัวช่วย” เพื่อดูตัวอักษรและเลขจุดของช่องปัจจุบัน แล้วแตะ “เริ่มเจาะ”","เจาะจากช่องขวาไปซ้าย โดยจุด 1 2 3 อยู่คอลัมน์ขวา","เจาะผิด: เปิด “กดจุดให้เรียบ” แล้วแตะจุดนั้น","แตะ “พลิกกระดาษ” เพื่อตรวจ คะแนนนับจากการตรวจครั้งแรก"]],
-["⌨️ แปลงประโยค",["พิมพ์ไทย อาหรับ อังกฤษ หรือตัวเลข หรือเลือกอายะฮ์ จุดจะแสดงทันที","“แบบอ่าน” เรียงซ้ายไปขวา ส่วน “แบบเจาะ” กลับด้าน เรียงขวาไปซ้าย","เลขอายะฮ์เขียนโดยเว้น 1 ช่อง ตามด้วยเครื่องหมายตัวเลขและตัวเลข อายะฮ์ที่ดึงจากอัลกุรอานจะใส่ให้อัตโนมัติ","เครื่องหมาย ? คืออักขระที่ยังแปลงไม่ได้","ข้อความอาหรับมีปุ่ม 🔊 ให้ฟัง"]],
+["⌨️ แปลงประโยค",["พิมพ์ไทย อาหรับ อังกฤษ หรือตัวเลข หรือเลือกอายะฮ์ จุดจะแสดงทันที","“แบบอ่าน” เรียงซ้ายไปขวา ส่วน “แบบเจาะ” กลับด้าน เรียงขวาไปซ้าย","เลขอายะฮ์เขียนโดยเว้น 1 ช่อง ตามด้วยเครื่องหมายตัวเลขและตัวเลข อายะฮ์ที่ดึงจากอัลกุรอานจะใส่ให้อัตโนมัติ","เครื่องหมาย ? คืออักขระที่ยังแปลงไม่ได้","ข้อความอาหรับมีปุ่ม 🔊 ให้ฟัง","มุมมอง “สเลท 27 ช่อง” แสดงจุดแถวละ 27 ช่องตามแบบอ่านหรือแบบเจาะ (ดูอย่างเดียว) บนจอเล็กให้เลื่อนซ้าย-ขวา แอปจะจำมุมมองที่เลือกล่าสุด","ในสเลทจะไม่ตัดคำข้ามแถว เว้นแต่คำยาวเกินที่ว่างของแถว และข้อความอาหรับเว้น 2 ช่องต้นบรรทัด"]],
 ["พจนานุกรม",["ค้นด้วยตัวอักษร ชื่อ คำ หรือเลขจุด เช่น 1245 และกรองตามภาษาได้","“ค้นด้วยการกดจุด”: แตะจุดเพื่อดูตัวที่ตรงกัน ย่อหรือขยายจุดได้","บันทึกตัวอักษรหรือคำเป็นรายการโปรด และดูหรือล้างประวัติการค้นหาได้"]],
 ["📿 อัซการ์ และ 🤲 ดูอา",["อัซการ์: เลือกยามเช้าหรือเย็น (หลัง 15:00 น. เปิดยามเย็นให้)","แตะปุ่มตัวเลขทุกครั้งที่อ่าน ตัวนับเริ่มใหม่เมื่อปิดหรือโหลดแอปใหม่","ดูจุดเบรลล์ ฟังเสียง หรือเปิด “แบบเจาะ” ได้","ดูอา: แตะชื่อดูอาเพื่อเปิดตัวบท จุด และปุ่มฟัง"]],
 ["🎙️ เสียงกอรี",["เลือกกอรี 1 ใน 5 ท่าน แล้วแตะ “ฟังตัวอย่าง”","ใช้กับอายะฮ์อัลกุรอานและต้องต่ออินเทอร์เน็ต ข้อความอื่นใช้เสียงของเครื่องหรือเสียงออนไลน์"]],
@@ -1218,6 +1247,7 @@ app.addEventListener("click",e=>{
     case "flip":S.flipped=true;if(!S.checked){S.checked=true;const ok=S.target.every((_,k)=>same(k));if(ok)S.score++;else S.missed.push(S.list[S.at]);record("write",ok);feedback(ok)}break;
     case "embnext":if(S.at+1<S.list.length){S.at++;embWord()}else S.v="eend";break;
     case "punch":S.punch=!!i;break;
+    case "cview":DB.set.convView=v;save();break;
     case "search":return runSearch(document.getElementById("q").value);
     case "flt":S.flt=v;break;
     case "histGo":S.q_=v;render();scrollTo(0,0);return;
@@ -1388,6 +1418,7 @@ Object.assign(TR,{"แสดงช่องเว้นระหว่างค�
 Object.assign(TR,{"26 ธ.ค. 2569":["26 Dec 2026","26 ديسمبر 2026","26 Dis 2026"],"เพิ่มเสียงกอรี อัสสุดัยส์ และอัลหุศอรีย์":["Added reciters Al-Sudais and Al-Husary","إضافة القارئين السديس والحصري","Tambah qari Al-Sudais dan Al-Husary"]});
 Object.assign(TR,{"เพิ่มเลขอายะฮ์ท้ายอายะฮ์ พร้อมวิธีเขียนเป็นเบรลล์":["Added ayah numbers and how to write them in braille","إضافة أرقام الآيات وطريقة كتابتها ببرايل","Tambah nombor ayat dan cara menulisnya dalam Braille"],"เลขอายะฮ์: เว้น 1 ช่อง → เครื่องหมายตัวเลข (จุด 3-4-5-6) → ตัวเลข (ถ้าพิมพ์เอง ให้ใส่เลขต่อท้ายอายะฮ์)":["Ayah number: 1 blank cell → number sign (dots 3-4-5-6) → digits (when typing, add the number after the ayah)","رقم الآية: خلية فارغة ← علامة الرقم (3-4-5-6) ← الأرقام (عند الكتابة أضف الرقم بعد الآية)","Nombor ayat: 1 sel kosong → tanda nombor (titik 3-4-5-6) → digit (jika menaip, tambah nombor selepas ayat)"]});
 Object.assign(TR,{"27 ธ.ค. 2569":["27 Dec 2026","27 ديسمبر 2026","27 Dis 2026"],"เพิ่มกรอบรอบเซลล์เบรลล์ทุกเซลล์":["Added a frame around every braille cell","إضافة إطار حول كل خلية برايل","Tambah bingkai pada setiap sel Braille"]});
+Object.assign(TR,{"29 ธ.ค. 2569":["29 Dec 2026","29 ديسمبر 2026","29 Dis 2026"],"เพิ่มมุมมองสเลทแถวละ 27 ช่องในแปลงประโยค":["Added a 27-cell slate view to the text converter","إضافة عرض اللوح بـ27 خلية في السطر إلى محوّل النص","Tambah paparan slet 27 sel sebaris dalam penukar teks"],"มุมมอง":["View","العرض","Paparan"],"รายตัวอักษร":["By character","حسب الحرف","Ikut huruf"],"สเลท 27 ช่อง":["27-cell slate","لوح 27 خلية","Slet 27 sel"]});
 applySettings();render();sync();
 
 </script>
